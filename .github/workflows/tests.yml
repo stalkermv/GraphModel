@@ -1,0 +1,110 @@
+name: Tests
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  swift-test:
+    name: Swift Test
+    runs-on: xcode-27
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 27.2
+        run: sudo xcode-select -s /Applications/Xcode_27.2.app
+
+      - name: Show Swift version
+        run: swift --version
+
+      - name: Resolve dependencies
+        run: swift package resolve
+
+      - name: Build package
+        run: swift build
+
+      - name: Build with complete strict concurrency checking
+        run: swift build -Xswiftc -strict-concurrency=complete
+
+      - name: Run tests
+        run: swift test --parallel -Xswiftc -strict-concurrency=complete
+
+  documentation:
+    name: DocC Build Check
+    runs-on: xcode-27
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 27.2
+        run: sudo xcode-select -s /Applications/Xcode_27.2.app
+
+      - name: Build documentation
+        run: |
+          DOCS_DIR="$(mktemp -d)"
+          swift package --allow-writing-to-directory "$DOCS_DIR" \
+            generate-documentation --target GraphModel --target GraphModelSwiftUI \
+            --enable-experimental-combined-documentation \
+            --output-path "$DOCS_DIR" \
+            --transform-for-static-hosting \
+            --hosting-base-path GraphModel
+
+  apple-platforms:
+    name: Compile for ${{ matrix.destination }}
+    runs-on: xcode-27
+    strategy:
+      fail-fast: false
+      matrix:
+        destination:
+          - generic/platform=iOS
+          - generic/platform=tvOS
+          - generic/platform=watchOS
+          - generic/platform=visionOS
+          - generic/platform=macOS
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 27.2
+        run: sudo xcode-select -s /Applications/Xcode_27.2.app
+
+      - name: Resolve dependencies
+        run: swift package resolve
+
+      - name: Build GraphModel for ${{ matrix.destination }}
+        env:
+          DESTINATION: ${{ matrix.destination }}
+        run: |
+          log="${RUNNER_TEMP:-/tmp}/build.log"
+          build() {
+            xcodebuild build \
+              -scheme GraphModel \
+              -destination "$DESTINATION" \
+              -derivedDataPath "${RUNNER_TEMP:-/tmp}/GraphModel-derived" \
+              CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$log"
+            return "${PIPESTATUS[0]}"
+          }
+          if ! build; then
+            # Some runners come without the device platform that Xcode needs for a
+            # generic destination. Install it and retry; fail on any other error.
+            platform="${DESTINATION#generic/platform=}"
+            if grep -q "is not installed" "$log"; then
+              xcodebuild -downloadPlatform "$platform"
+              build
+            else
+              exit 1
+            fi
+          fi
