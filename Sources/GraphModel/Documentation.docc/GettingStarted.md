@@ -63,8 +63,10 @@ ada.team = team
 ```
 
 When the identity is already present, the ``GraphInsertPolicy`` decides what
-happens. The default, ``GraphInsertPolicy/merge``, copies attributes and the
-relationships you set into the existing model and returns it.
+happens. The default, ``GraphInsertPolicy/merge``, copies the attributes and
+the relationships of the new instance that hold targets. An empty relationship
+never erases edges; clear them with ``GraphInsertPolicy/replace`` or by
+assigning on the inserted model.
 
 ## Fetch Models
 

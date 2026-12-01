@@ -3,8 +3,9 @@ import Algorithms
 /// How ``GraphContext/insert(_:policy:)`` treats a model whose identity is
 /// already in the context.
 public enum GraphInsertPolicy: Sendable, Hashable {
-    /// Copies the attributes and the explicitly set relationships of the new
-    /// instance into the existing model.
+    /// Copies the attributes and the relationships of the new instance that
+    /// hold targets. An empty relationship never erases edges; clear them with
+    /// `.replace` or by assigning on the inserted model.
     case merge
     /// Copies the attributes and every relationship of the new instance into
     /// the existing model.
@@ -59,7 +60,7 @@ extension GraphContext {
             }
             bindRecording(model, to: existing)
             if enforcesUniqueness { try checkUniqueValues(of: existing) }
-            try adoptRelationStorage(of: model, into: existing, includeUnassigned: false, enforcesUniqueness: enforcesUniqueness)
+            try adoptRelationStorage(of: model, into: existing, includeUnassigned: policy == .replace, enforcesUniqueness: enforcesUniqueness)
             return existing
         }
 
@@ -108,8 +109,9 @@ extension GraphContext {
     /// Copies detached relationship storage of `model` into the edges of
     /// `node`, inserting detached targets on the way.
     ///
-    /// A field is copied when it was assigned or holds targets, so a default
-    /// empty value never erases edges a placeholder already has.
+    /// With `includeUnassigned` every field is copied; otherwise only fields
+    /// that hold targets are, so an empty value never erases edges a
+    /// placeholder or an existing model already has.
     private func adoptRelationStorage(
         of model: some GraphModelProtocol,
         into node: GraphNodeID,
@@ -121,7 +123,7 @@ extension GraphContext {
         var pending: [(relation: Int, targets: [any GraphModelProtocol])] = []
         model._graphVisitRelationStorage { field, targets in
             guard let relation = entity.relationIndexByField[field] else { return }
-            if includeUnassigned || assigned.contains(field) || !targets.isEmpty {
+            if includeUnassigned || !targets.isEmpty {
                 pending.append((relation, targets))
             }
         }

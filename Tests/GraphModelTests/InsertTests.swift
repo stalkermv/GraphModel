@@ -59,6 +59,56 @@ struct InsertTests {
         }
     }
 
+    @Test("A merge keeps edges the new instance leaves empty")
+    func mergeKeepsEdgesOnEmptyValues() throws {
+        let context = try GraphContext.make()
+        let id = UUID()
+        let ada = Member(name: "Ada")
+        let original = Team(id: id, name: "Old")
+        original.members = [ada]
+        original.lead = ada
+        try context.insert(original)
+
+        let update = Team(id: id, name: "New")
+        update.members = []
+        update.lead = nil
+        try context.insert(update, policy: .merge)
+
+        #expect(original.name == "New")
+        #expect(original.members.map(\.name) == ["Ada"])
+        #expect(original.lead === ada)
+    }
+
+    @Test("Replacing a placeholder clears the edges the new instance leaves empty")
+    func replaceClearsPlaceholderEdges() throws {
+        let context = try GraphContext.make()
+        let id = UUID()
+        let ada = try context.insert(Member(name: "Ada"))
+        try ada.$team.replace(withID: id)
+
+        let update = Team(id: id, name: "New")
+        update.members = []
+        let team = try context.insert(update, policy: .replace)
+
+        #expect(team === update)
+        #expect(team.members.isEmpty)
+    }
+
+    @Test("Merging into a placeholder keeps the edges the new instance leaves empty")
+    func mergeKeepsPlaceholderEdges() throws {
+        let context = try GraphContext.make()
+        let id = UUID()
+        let ada = try context.insert(Member(name: "Ada"))
+        try ada.$team.replace(withID: id)
+
+        let update = Team(id: id, name: "New")
+        update.members = []
+        let team = try context.insert(update, policy: .merge)
+
+        #expect(team === update)
+        #expect(team.members.map(\.name) == ["Ada"])
+    }
+
     @Test("The error policy rejects a duplicate identity")
     func errorPolicy() throws {
         let context = try GraphContext.make()
