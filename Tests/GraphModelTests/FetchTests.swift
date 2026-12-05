@@ -67,4 +67,13 @@ struct FetchTests {
         context.rollback()
         #expect(context.fetch(Team.self).map(\.name) == ["delta", "alpha", "charlie", "bravo", "echo"])
     }
+
+    @Test("A predicate that throws while evaluating excludes the model")
+    func throwingPredicate() throws {
+        let context = try seeded()
+        // Force unwrapping a missing rank makes the evaluation throw.
+        let descriptor = GraphFetchDescriptor<Team>(predicate: #Predicate<Team> { $0.rank! > 1 })
+
+        #expect(context.fetch(descriptor).map(\.name) == ["delta", "charlie"])
+    }
 }
